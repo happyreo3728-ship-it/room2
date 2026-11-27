@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RoomStream Pro | 内見DX・リアルタイム録画不動産管理</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo-badge">REC</span>
+      <div>
+        <h1>RoomStream Pro</h1>
+        <p>リアルタイム内見録画・チャプター視聴・原状回復エビデンス管理</p>
+      </div>
+    </div>
+    <nav class="nav-tabs">
+      <button class="tab-btn active" data-view="list">空き部屋一覧 (SCR-02)</button>
+      <button class="tab-btn" data-view="detail">部屋詳細・視聴 (SCR-03)</button>
+      <button class="tab-btn" data-view="record">録画スタジオ (SCR-05)</button>
+      <button class="tab-btn" data-view="inspect">原状回復比較 (SCR-06)</button>
+      <button class="tab-btn" data-view="admin">物件登録・管理 (SCR-04)</button>
+    </nav>
+  </header>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <main class="container">
+    <!-- SCR-02: 空き部屋一覧 -->
+    <section id="view-list" class="view-section active">
+      <div class="section-header">
+        <h2>空き部屋・リアルタイム内見物件一覧</h2>
+        <div class="filter-bar">
+          <input type="text" id="search-keyword" placeholder="エリア・物件名で検索..." />
+          <select id="filter-status">
+            <option value="all">すべてのステータス</option>
+            <option value="vacant">空室（内見可能）</option>
+            <option value="live">LIVE内見ツアー中</option>
+            <option value="negotiating">商談中</option>
+            <option value="occupied">成約済</option>
+          </select>
+          <button class="btn primary" onclick="loadRooms()">検索</button>
+        </div>
+      </div>
+      <div id="room-grid" class="room-grid"></div>
+    </section>
+
+    <!-- SCR-03: 部屋詳細・チャプター視聴 -->
+    <section id="view-detail" class="view-section">
+      <div class="section-header">
+        <h2 id="detail-title">物件を選択してください</h2>
+        <button class="btn secondary" onclick="switchView('list')">← 一覧に戻る</button>
+      </div>
+      <div id="detail-meta" class="meta-bar"></div>
+
+      <div class="detail-layout">
+        <div class="player-box">
+          <div class="video-type-selector">
+            <label>表示動画：</label>
+            <select id="detail-video-select" onchange="onSelectDetailVideo()"></select>
+          </div>
+          <video id="detail-player" controls playsinline></video>
+          <div id="player-fallback" class="fallback-box hidden">
+            録画動画がまだ登録されていません。「録画スタジオ (SCR-05)」から現地動画を撮影・アップロードできます。
+          </div>
+
+          <div class="chapter-panel">
+            <h3>ワンタップ・チャプタージャンプ＆現地メモ</h3>
+            <div id="chapter-buttons" class="chapter-chips"></div>
+            <ul id="chapter-memo-list" class="memo-list"></ul>
+          </div>
+        </div>
+
+        <aside class="booking-card">
+          <h3>オンライン／現地 内見予約</h3>
+          <p class="sub-text">気になる箇所を動画で確認後、そのまま内見予約が可能です。</p>
+          <form id="reservation-form" onsubmit="submitReservation(event)">
+            <label>お名前</label>
+            <input type="text" id="res-name" required placeholder="山田 太郎" />
+            <label>メールアドレス</label>
+            <input type="email" id="res-email" required placeholder="taro@example.com" />
+            <label>希望日時</label>
+            <input type="datetime-local" id="res-date" required />
+            <button type="submit" class="btn primary full">内見を予約する</button>
+          </form>
+        </aside>
+      </div>
+    </section>
+
+    <!-- SCR-05: リアルタイム録画・チャプター打刻スタジオ -->
+    <section id="view-record" class="view-section">
+      <div class="section-header">
+        <h2>リアルタイム録画・ワンタップチャプター打刻スタジオ</h2>
+      </div>
+
+      <div class="studio-grid">
+        <div class="camera-panel">
+          <div class="control-row">
+            <label>対象物件：</label>
+            <select id="rec-room-select"></select>
+            <label>録画種別：</label>
+            <select id="rec-video-type">
+              <option value="tour">内見ツアー動画</option>
+              <option value="move_in">入居前 原状回復チェック</option>
+              <option value="move_out">退去時 原状回復チェック</option>
+            </select>
+          </div>
+
+          <div class="preview-wrapper">
+            <video id="camera-preview" autoplay muted playsinline></video>
+            <div id="rec-indicator" class="rec-badge hidden">● REC <span id="rec-timer">00:00</span></div>
+            <div id="camera-error-guide" class="error-overlay hidden">
+              <strong>[ERR_VIDEO_001] カメラ・マイクにアクセスできません</strong>
+              <p>ブラウザのアドレスバー付近からカメラ・マイクの使用を許可して「カメラ起動」を押してください。</p>
+            </div>
+          </div>
+
+          <div class="camera-actions">
+            <button type="button" class="btn secondary" onclick="initCamera()">1. カメラ起動</button>
+            <button type="button" id="btn-rec-start" class="btn danger" onclick="startRecording()" disabled>2. 録画開始</button>
+            <button type="button" id="btn-rec-stop" class="btn dark" onclick="stopRecording()" disabled>3. 録画停止</button>
+          </div>
+        </div>
+
+        <div class="stamp-panel">
+          <h3>録画中ワンタップ・チャプター打刻</h3>
+          <p class="sub-text">録画中にボタンを押すと、現在の経過秒数と現地メモが記録されます。</p>
+          <input type="text" id="chap-memo-input" placeholder="現地メモ（例：南向きで日当たり良好、窓を閉めると無音）" />
+          <div class="stamp-buttons">
+            <button type="button" class="stamp-btn" onclick="addChapter('entrance', '玄関・シューズBOX')">🚪 玄関</button>
+            <button type="button" class="stamp-btn" onclick="addChapter('kitchen', 'キッチン・水回り')">🍳 キッチン</button>
+            <button type="button" class="stamp-btn" onclick="addChapter('sunlight', '日当たり・眺望')">☀️ 日当たり</button>
+            <button type="button" class="stamp-btn" onclick="addChapter('noise', '周辺騒音チェック')">🔇 騒音確認</button>
+            <button type="button" class="stamp-btn" onclick="addChapter('damage', 'キズ・汚れ確認')">🔍 キズ確認</button>
+          </div>
+
+          <h4>打刻済みチャプター一覧 (<span id="chap-count">0</span>件)</h4>
+          <ul id="recorded-chapters" class="memo-list"></ul>
+
+          <div class="upload-box">
+            <button type="button" id="btn-upload" class="btn primary full" onclick="uploadRecordedVideo()" disabled>
+              録画データ＋チャプターをサーバーへ公開保存
+            </button>
+            <p id="upload-status" class="sub-text"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCR-06: 原状回復・比較ビューア -->
+    <section id="view-inspect" class="view-section">
+      <div class="section-header">
+        <h2>原状回復エビデンス比較ビューア（入居前 vs 退去時）</h2>
+        <select id="inspect-room-select" onchange="loadInspectionView()"></select>
+      </div>
+      <div class="compare-grid">
+        <div class="compare-card">
+          <div class="compare-head">
+            <h3>【入居前】原状回復記録</h3>
+            <span id="move-in-lock-badge" class="badge">未登録</span>
+          </div>
+          <video id="player-move-in" controls playsinline></video>
+          <p id="move-in-empty" class="fallback-box">入居前動画が未登録です。</p>
+          <button id="btn-lock-move-in" class="btn primary hidden" onclick="lockVideo('move_in')">入居前記録に同意・ロック確定</button>
+        </div>
+
+        <div class="compare-card">
+          <div class="compare-head">
+            <h3>【退去時】原状回復記録</h3>
+            <span id="move-out-lock-badge" class="badge">未登録</span>
+          </div>
+          <video id="player-move-out" controls playsinline></video>
+          <p id="move-out-empty" class="fallback-box">退去時動画はまだ登録されていません（ERR_INSPECT_003）。</p>
+          <button id="btn-lock-move-out" class="btn primary hidden" onclick="lockVideo('move_out')">退去時記録に同意・ロック確定</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCR-04: 管理ダッシュボード（新規部屋登録・ステータス管理） -->
+    <section id="view-admin" class="view-section">
+      <div class="section-header">
+        <h2>管理ダッシュボード（新規物件登録・ステータス変更）</h2>
+      </div>
+      <div class="admin-grid">
+        <form class="admin-form" onsubmit="createRoom(event)">
+          <h3>新規空き部屋を登録</h3>
+          <label>物件・部屋名</label>
+          <input type="text" id="new-title" required placeholder="例：パークサイド池袋 501号室" />
+          <label>所在地</label>
+          <input type="text" id="new-address" required placeholder="例：東京都豊島区西池袋 2-1-1" />
+          <label>家賃（円）</label>
+          <input type="number" id="new-rent" required min="1" placeholder="95000" />
+          <label>間取り</label>
+          <input type="text" id="new-layout" required placeholder="1LDK" />
+          <button type="submit" class="btn primary full">物件を登録する</button>
+        </form>
+
+        <div class="admin-table-wrap">
+          <h3>登録済み物件ステータス管理</h3>
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>物件名</th>
+                <th>家賃</th>
+                <th>動画数</th>
+                <th>ステータス変更</th>
+              </tr>
+            </thead>
+            <tbody id="admin-room-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
